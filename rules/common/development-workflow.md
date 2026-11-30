@@ -25,7 +25,7 @@ The Feature Implementation Workflow describes the development pipeline: research
    - Write tests first (RED)
    - Implement to pass tests (GREEN)
    - Refactor (IMPROVE)
-   - Verify 80%+ coverage
+   - Verify coverage meets the project's CI floor (80% where CI sets none; see testing.md)
 
 3. **Code Review**
    - Use **code-reviewer** agent immediately after writing code

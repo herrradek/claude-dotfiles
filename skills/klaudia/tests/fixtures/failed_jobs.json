@@ -1,0 +1,6 @@
+[
+  {"name": "build", "status": "success"},
+  {"name": "test-jest", "status": "success"},
+  {"name": "test-pytest", "status": "failed", "failure_reason": "runner_system_failure", "duration": 300.0},
+  {"name": "sast", "status": "success"}
+]

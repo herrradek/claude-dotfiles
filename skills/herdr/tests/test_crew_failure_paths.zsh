@@ -69,7 +69,8 @@ settle() {  # wait (max 20 s) until the turn left "working"
 brief() { mkdir -p "$CREW_WORK/$1"; print -r -- "${2:-Task for $1: write .work/$1/report.md}" > "$CREW_WORK/$1/task.md"; print -r -- "$CREW_WORK/$1/task.md"; }
 send() { print "$2" > "$T/mode"; zsh "$CREW" send "$1" "$(brief "$1" "${3:-}")" >/dev/null; }
 wait_out() { WOUT=$(zsh "$CREW" wait "$1" 2000); WRC=$?; }
-age() { touch -t "$(date -v-1H +%Y%m%d%H%M.%S)" "$1"; }   # make a file one hour old
+zmodload zsh/datetime
+age() { local s; strftime -s s %Y%m%d%H%M.%S $(( EPOCHSECONDS - 3600 )); touch -t "$s" "$1"; }   # make a file one hour old (BSD and GNU touch)
 
 check "help still prints usage" zsh -c "zsh '$CREW' help | grep -q 'crew.sh wait'"
 check "help documents NO-REPORT exit code" zsh -c "zsh '$CREW' help | grep -q 'NO-REPORT'"

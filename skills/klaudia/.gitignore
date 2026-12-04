@@ -1,0 +1,7 @@
+scratchpad/
+__pycache__/
+*.pyc
+.pytest_cache/
+LEARNINGS.md
+archive/
+projects/*/snapshots/

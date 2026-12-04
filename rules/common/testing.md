@@ -5,8 +5,8 @@
 When the project's CI enforces a coverage floor, that floor is the bar, in both directions:
 never stop at 80% when CI requires more, and never treat 80% as a gate CI does not have.
 Read the floor from CI itself (e.g. `--cov-fail-under`/`coverage report --fail-under`,
-`test.coverage.thresholds` in `vite.config.ts`), per metric where CI sets several. Example, RCP
-on 2026-11-30: backend 92, frontend 74 statements / 74 branches / 62 functions / 78 lines.
+`test.coverage.thresholds` in `vite.config.ts`), per metric where CI sets several (e.g. backend 90, frontend statements/branches/functions/lines
+set separately).
 A floor is a ratchet: raise it as coverage grows, never lower it to turn a build green.
 80% applies only where the project's CI sets no floor.
 

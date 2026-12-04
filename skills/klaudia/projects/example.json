@@ -1,0 +1,17 @@
+{
+  "name": "example",
+  "repo_path": "~/src/widget",
+  "remote": "origin",
+  "branch": "main",
+  "gitlab_host": "gitlab.example.com",
+  "gitlab_project": "acme/widget",
+  "high_priority_label": "priority::high",
+  "done_label": "Done",
+  "test_job_patterns": ["test", "pytest", "jest"],
+  "extra_issue_projects": [],
+  "bot_users": ["GitLab", "ghost"],
+  "context": [
+    "Primary repo is acme/widget on remote 'origin'; any other remote is a read-only mirror.",
+    "Project facts (people, environments, release dates) live in the repo's CLAUDE.md and projects/example.md, not here."
+  ]
+}

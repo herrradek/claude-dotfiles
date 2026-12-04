@@ -9,6 +9,7 @@ import json
 import pathlib
 import subprocess
 import sys
+import tempfile
 
 import pytest
 
@@ -30,7 +31,9 @@ if not HOOK.exists():
 
 def run_hook(cmd):
     payload = json.dumps({"tool_input": {"command": cmd}})
-    p = subprocess.run([sys.executable, str(HOOK)], input=payload, capture_output=True, text=True)
+    # macOS always sets TMPDIR, Linux usually does not; pin it so "$TMPDIR/..." cases mean the same on both
+    env = {**os.environ, "TMPDIR": os.environ.get("TMPDIR") or tempfile.gettempdir()}
+    p = subprocess.run([sys.executable, str(HOOK)], input=payload, capture_output=True, text=True, env=env)
     return p.returncode, p.stderr
 
 

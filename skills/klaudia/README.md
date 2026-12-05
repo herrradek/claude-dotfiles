@@ -24,7 +24,10 @@ release), Klaus (tests, coverage, mutation), Krystian (security) and Kinga
 | `track.py` | the only write path to GitLab: notes, labels, close, new issue. Dry run by default, `--apply` to write, duplicate search, head-SHA guard, @login check |
 | `gl.py` | shared GitLab helper (glab wrapper, SSO-proxy detection, write-once policy) |
 | `projects/example.json`, `projects/example.md` | sample project config and project-facts page |
-| `tests/` | pytest suite with synthetic fixtures (no network) |
+| `rules/rules_lint.py`, `rules/registry.example.yaml` | linter for a registry of hard rules (schema, unique ids, existing source files and lines, conflicting params, near-duplicate statements, hook/config rules with a missing enforcer); the registry here is a made-up example, `python3 rules/rules_lint.py` lints it |
+| `tools/mr_merge.sh` | push branch, create MR, SHA-pinned merge and sync main for personal repos in one namespace; needs `MR_MERGE_HOST` and `MR_MERGE_NAMESPACE`, refuses to run without them |
+| `evals/review/` | eval of AI code reviewers: `run.py` (run, grade, report; reviewers codex, opencode, claude-sonnet, claude-opus), `grading.py`, `adapters.py`, `schema.json`, README, one synthetic case `cases/example-widget.json`; the repo comes from `--repo` or `REVIEW_EVAL_REPO` |
+| `tests/` | pytest suite with synthetic fixtures (no network); includes `test_rules_lint.py`, `test_review_runner.py`, `test_review_cases.py` (needs `jsonschema`) |
 
 ## Requirements
 
@@ -69,6 +72,7 @@ on first use and listed in `.gitignore`.
 ## Tests
 
 ```sh
+# needs pytest, pyyaml and jsonschema installed
 cd ~/.claude/skills/klaudia && python3 -m pytest -q
 ```
 

@@ -140,7 +140,7 @@ sobie generują.
   skutek" (realne dane czy fixture). Krok dotykający PII planuje z góry
   dla człowieka.
 - **Fałszywe poczucie bezpieczeństwa jako osobna kategoria ryzyka.**
-  Zielone SAST/SonarQube nie jest dowodem braku podatności logicznych.
+  Zielone SAST nie jest dowodem braku podatności logicznych.
   Te narzędzia widzą wzorce składniowe, nie sekwencje żądań czy logikę
   biznesową. "Nikt jeszcze tego nie zaatakował" nie jest tym samym co
   "nie da się tego zaatakować". Pierwsze to brak dowodu, drugie to

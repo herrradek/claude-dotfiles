@@ -1,7 +1,7 @@
 # Loop contract (coordinator side)
 
 The coordinator runs the loop. Crew agents get one-shot briefs only: a loop, timer or polling request inside a
-gateway prompt can be rejected by a prompt filter in front of the model. Fill this in before the loop starts; no contract, no loop.
+prompt is easy to get wrong. Fill this in before the loop starts; no contract, no loop.
 
 | Field | Value |
 |---|---|

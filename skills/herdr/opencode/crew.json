@@ -5,31 +5,29 @@
    "npm": "@ai-sdk/openai-compatible",
    "name": "OpenAI-compatible gateway",
    "options": {
-    "baseURL": "set-by-crew.sh-from-CREW_BASE_URL",
-    "apiKey": "set-by-crew.sh-from-CREW_API_KEY_FILE"
+    "baseURL": "${CREW_BASE_URL}",
+    "apiKey": "{file:${CREW_API_KEY_FILE}}"
    },
    "models": {
-    "open-weight-coder": {
+    "${CREW_MODEL}": {
      "name": "Crew model (set CREW_MODEL)",
      "limit": {
-      "context": 128000,
-      "output": 32768
-     },
-     "options": {
-      "reasoningEffort": "max"
+      "context": "${CREW_CTX_WINDOW}",
+      "output": 16384
      }
     }
    }
   }
  },
- "model": "gateway/open-weight-coder",
- "small_model": "gateway/open-weight-coder",
+ "model": "gateway/${CREW_MODEL}",
+ "small_model": "gateway/${CREW_MODEL}",
  "enabled_providers": [
   "gateway"
  ],
  "autoupdate": false,
  "share": "disabled",
  "permission": {
+  "*": "deny",
   "read": {
    "*": "allow",
    ".env": "deny",
@@ -39,7 +37,9 @@
    "*.key": "deny",
    "*.pem": "deny",
    "*/.git/objects/*": "deny",
-   ".git/objects/*": "deny"
+   ".git/objects/*": "deny",
+   "*/.config/glab-cli/*": "deny",
+   "*/.tracker-token": "deny"
   },
   "edit": {
    "*": "allow",
@@ -50,7 +50,7 @@
    ".git/*": "deny",
    "*/.git/*": "deny",
    "${HOME}/.claude/*": "deny",
-   "${CREW_WORK}/*": "deny"
+   "${CREW_WORK_ROOT}/*": "deny"
   },
   "glob": "allow",
   "grep": "allow",
@@ -65,8 +65,8 @@
   "doom_loop": "deny",
   "external_directory": {
    "*": "deny",
-   "${CREW_WORK}/*": "allow",
-   "${SKILL_DIR}/templates/*": "allow",
+   "${CREW_WORK_ROOT}/*": "allow",
+   "${HOME}/.claude/skills/herdr/templates/*": "allow",
    "/tmp/*": "allow",
    "/private/tmp/*": "allow"
   },
@@ -111,6 +111,7 @@
    "git pull*": "deny",
    "git clone*": "deny",
    "git ls-remote*": "deny",
+   "git worktree*": "deny",
    "python* -c*": "deny",
    "node -e*": "deny",
    "node --eval*": "deny",
@@ -122,6 +123,24 @@
    "bash -c*": "deny",
    "sh -c*": "deny",
    "zsh -c*": "deny",
+   "bash *": "deny",
+   "sh *": "deny",
+   "zsh *": "deny",
+   "dash *": "deny",
+   "ksh *": "deny",
+   "fish *": "deny",
+   "csh *": "deny",
+   "tcsh *": "deny",
+   "source *": "deny",
+   ". *": "deny",
+   "./*": "deny",
+   "../*": "deny",
+   "/*": "deny",
+   "~*": "deny",
+   "command *": "deny",
+   "builtin *": "deny",
+   "nohup *": "deny",
+   "chmod *": "deny",
    "eval*": "deny",
    "exec *": "deny",
    "source /*": "deny",
@@ -153,7 +172,10 @@
    "npm install*": "deny",
    "npm i *": "deny",
    "brew *": "deny",
+   "*gateway.key*": "deny",
    "*token*": "deny",
+   "*glab-cli*": "deny",
+   "*://*": "deny",
    "*.ssh/*": "deny",
    "*.git-credentials*": "deny",
    "*.netrc*": "deny",
@@ -190,17 +212,44 @@
    "glab*": "deny",
    "gh *": "deny",
    "docker *": "deny",
-   "docker run --rm -v ${CREW_REPO_GLOB}:/repo *": "allow",
+   "docker run --rm --network none -v @WORKTREE@:/repo -w /repo*": "allow",
    "docker ps*": "allow",
    "docker info*": "allow",
+   "docker images*": "allow",
    "docker run* -v ~*": "deny",
    "docker run* -v ${HOME}/.*": "deny",
-   "docker run* -v ${CREW_MAIN_REPO}*": "deny",
+   "docker run* -v ${CREW_MAIN_REPO}:*": "deny",
+   "docker run* -v ${CREW_MAIN_REPO}/*": "deny",
    "docker run* -v ${HOME}/Library*": "deny",
    "docker run* -v /etc*": "deny",
    "docker run* -v /var/run/docker.sock*": "deny",
    "docker run* --privileged*": "deny",
-   "docker run* --network host*": "deny"
-  }
+   "docker run* --network host*": "deny",
+   "docker run*--mount*": "deny",
+   "docker run*--volume*": "deny",
+   "docker run*-v=*": "deny",
+   "docker run*..*": "deny",
+   "docker run*--net*--net*": "deny",
+   "docker run*--cap-add*": "deny",
+   "docker run*--device*": "deny",
+   "docker run*--pid*": "deny",
+   "docker run*--ipc*": "deny",
+   "docker run*--uts*": "deny",
+   "docker run*--userns*": "deny",
+   "docker run*--security-opt*": "deny",
+   "docker run*--env-file*": "deny",
+   "docker run*docker.sock*": "deny",
+   "docker run --rm --network none -v @WORKTREE@:/repo -w /repo* -v /*": "deny",
+   "docker run --rm --network none -v @WORKTREE@:/repo -w /repo* -v ~*": "deny",
+   "docker run --rm --network none -v @WORKTREE@:/repo -w /repo* -v $*": "deny",
+   "docker run --rm --network none -v @WORKTREE@:/repo -w /repo* -v .*": "deny",
+   "docker run --rm --network none -v @WORKTREE@:/repo -w /repo* -v \"*": "deny",
+   "docker run --rm --network none -v @WORKTREE@:/repo -w /repo* -v '*": "deny",
+   "docker run --rm --network none -v @WORKTREE@:/repo -w /repo*-v/*": "deny",
+   "docker run --rm --network none -v @WORKTREE@:/repo -w /repo*-v~*": "deny"
+  },
+  "execute": "deny",
+  "automation_*": "deny",
+  "opencode_*": "deny"
  }
 }

@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "klaudia/evals/review/case.schema.json",
+  "title": "Review eval case",
+  "description": "One merged merge request with defects that a later test confirmed. See evals/review/README.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "project", "mr_iid", "base_sha", "head_sha", "domain", "priority", "brief", "defects"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+    "project": {"type": "string", "minLength": 1},
+    "mr_iid": {"type": "integer", "minimum": 1},
+    "mr_title": {"type": "string"},
+    "base_sha": {"$ref": "#/$defs/sha", "description": "target branch commit the MR diff was taken against"},
+    "head_sha": {"$ref": "#/$defs/sha", "description": "MR head the reviewer reviews"},
+    "merge_sha": {"$ref": "#/$defs/sha"},
+    "domain": {"type": "string", "minLength": 1},
+    "priority": {"enum": ["high", "medium", "low"]},
+    "brief": {"type": "string", "minLength": 50, "description": "MR title + description + linked issue text, no hints about the defects"},
+    "brief_redactions": {"type": "array", "items": {"type": "string"}, "description": "lines removed from the MR text because they name a defect"},
+    "notes": {"type": "string"},
+    "defects": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/defect"}}
+  },
+  "$defs": {
+    "sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "defect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "file", "function_or_area", "behaviour", "confirming_test", "fix_ref"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*$"},
+        "file": {"type": "string", "minLength": 1},
+        "function_or_area": {"type": "string", "minLength": 1},
+        "behaviour": {"type": "string", "minLength": 20},
+        "introduced_by_mr": {"type": "boolean", "description": "false when the defect predates the MR but sits in code the MR changed and its review raised it"},
+        "confirming_test": {"$ref": "#/$defs/test"},
+        "fix_ref": {"type": "string", "minLength": 1}
+      }
+    },
+    "test": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "test_id", "fails_on", "passes_on"],
+      "properties": {
+        "path": {"type": "string", "description": "test file as it exists at passes_on"},
+        "test_id": {"type": "string", "minLength": 1},
+        "fails_on": {"$ref": "#/$defs/sha"},
+        "passes_on": {"$ref": "#/$defs/sha"},
+        "runner": {"enum": ["pytest", "vitest"]},
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["fails_on", "passes_on"],
+          "properties": {"fails_on": {"type": "string"}, "passes_on": {"type": "string"}},
+          "description": "where the test ran on each commit (Docker image, or the host runner for vitest)"
+        },
+        "observed_failure": {"type": ["string", "null"]},
+        "support_files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "from"],
+            "properties": {"path": {"type": "string"}, "from": {"$ref": "#/$defs/sha"}}
+          }
+        },
+        "head_shim": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["target", "why", "append"],
+          "properties": {"target": {"type": "string"}, "why": {"type": "string"}, "append": {"type": "string"}}
+        }
+      }
+    }
+  }
+}

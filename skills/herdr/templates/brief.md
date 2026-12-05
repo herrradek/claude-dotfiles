@@ -22,9 +22,10 @@ Working method: ~/.claude/skills/herdr/templates/METHOD.md (please read it first
 
 ## Acceptance criteria
 1. <observable, checkable outcome>
-2. <test command that must pass, e.g. `.venv/bin/pytest tests/x -q`; or a Docker form such as
-   `docker run --rm -v <absolute worktree>:/repo -w /repo/<subdir> python:3.12-slim sh -c "..."` (Docker is running,
-   no `docker pull`; if refused, stop and report the message, no venv fallback)>
+2. <test command that must pass, e.g. `.venv/bin/pytest tests/x -q`; a Docker form such as
+   `docker run --rm --network none -v <absolute worktree>:/repo -w /repo/app <prebuilt image> sh -c "..."`
+   (Docker is running; mount the whole worktree, never only a sub-folder such as web/; no network, so no package installs: the
+   coordinator names the prebuilt image; no `docker pull`; if refused, stop and report the message, no venv fallback)>
 
 ## Constraints
 - <scope limits, files to leave alone, conventions to follow>

@@ -2,7 +2,7 @@
 
 Use this for any change to `METHOD.md`, `brief.md`, `SKILL.md` or the pointer sentence in `crew.sh`.
 Context files can lower agent success and raise cost (ETH/LogicStar, ICLR 2026, arXiv 2602.11988), so a change is
-kept only when it measurably helps. Crew runs on the self-hosted open-weight model cost little, which makes this cheap.
+kept only when it measurably helps. Crew runs on the cheap crew model cost little, which makes this cheap.
 
 1. Write the criterion as something checkable without judgement, e.g.:
    - report has the 8 header lines in order (`grep -c '^\(STATUS\|SUMMARY\|CHANGED\|CHECKS\|PROOF\|CRITERIA\|OPEN QUESTIONS\|COMMIT\):'`)
@@ -16,4 +16,4 @@ kept only when it measurably helps. Crew runs on the self-hosted open-weight mod
 5. Keep the change if the new version passes in ≥ 80% of runs and the control is not better on any criterion.
 6. Add one row to `EVAL-LOG.md` (create it next to this file: date, change, tasks, N, pass counts, decision).
 
-Max 3 agents at once on one workstation (or whatever your model server can serve in parallel).
+Max 2 agents at once on one workstation (or whatever your machine can serve in parallel).

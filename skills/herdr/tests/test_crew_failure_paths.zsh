@@ -12,12 +12,15 @@ T=$(mktemp -d "${TMPDIR:-/tmp}/crew-test.XXXXXX")
 trap 'pkill -f "$T/" 2>/dev/null; rm -rf "$T"' EXIT
 
 export HOME="$T/home" CREW_OC_DATA="$T/oc" CREW_CX_DATA="$T/cx" CREW_WORK="$T/work" CREW_TAB=off
-# the real permission template (crew.sh fills its placeholders); a dummy gateway key and model id
-export CREW_OC_CONFIG="${0:A:h:h}/opencode/crew.json" STUB="$T"
-export CREW_API_KEY_FILE="$T/gateway.key" CREW_BASE_URL="http://127.0.0.1:9/v1" CREW_MODEL="test-model"
+export CREW_OC_CONFIG="$T/crew.json" STUB="$T"
 export PATH="$T/bin:$PATH"
-mkdir -p "$T/bin" "$HOME" "$CREW_WORK"
-print dummy > "$CREW_API_KEY_FILE"
+mkdir -p "$T/bin" "$HOME/.claude/skills/herdr/scripts" "$CREW_WORK"
+print '{"permission":{"edit":{}}}' > "$CREW_OC_CONFIG"
+# owner settings: every required key, test values
+export CREW_CONFIG="$T/crew.env"
+print -lr -- CREW_BASE_URL=http://127.0.0.1:9/v1 CREW_API_KEY_FILE=$T/test.key CREW_MODEL=test-model \
+  CREW_CTX_WINDOW=1000 CREW_MAIN_REPO=$T/main "CREW_REPO_GLOB=$T/widget-*" CREW_CC_CMD=ccgw \
+  'CREW_GUARDRAIL_RE=REJECTED|BLOCKED' CREW_CX_MODEL=gpt-test CREW_CX_VERSION=0.9 > "$CREW_CONFIG"
 
 # herdr: workspace create -> pane w-<label>:p1 with terminal term-<label>; pane run starts the command in
 # the background (pid saved per pane) the way a real pane would.
@@ -40,7 +43,7 @@ EOF
 cat > "$T/bin/opencode" <<'EOF'
 #!/bin/zsh
 case "$1" in
-  --version) print 2.4.1 ;;
+  --version) print 2.0.0 ;;
   session) print '[]' ;;
   run) case "$(cat $STUB/mode)" in ok) sleep 2 ;; fail) sleep 2; exit 1 ;; hang) sleep 60 ;; kill9) sleep 2; kill -9 $$ ;; esac ;;
 esac
@@ -51,10 +54,10 @@ case "$1" in
   --version) print codex-cli 0.9.3 ;;
   login) print "Logged in using ChatGPT" ;;
   exec) case "$(cat $STUB/mode)" in ok) sleep 2 ;; fail) sleep 2; exit 1 ;; hang) sleep 60 ;; kill9) sleep 2; kill -9 $$ ;; esac ;;
-  *) exit 1 ;;   # app-server (used by codex_usage.py): no answer, so the usage helper prints "-"
 esac
 EOF
-chmod +x "$T/bin/"*
+printf '#!/bin/zsh\nprint -- -\n' > "$HOME/.claude/skills/herdr/scripts/codex_usage.py"
+chmod +x "$T/bin/"* "$HOME/.claude/skills/herdr/scripts/codex_usage.py"
 : > "$T/panes"
 
 pass=0 fail=0

@@ -3,6 +3,8 @@
 The coordinator runs the loop. Crew agents get one-shot briefs only: a loop, timer or polling request inside a
 prompt is easy to get wrong. Fill this in before the loop starts; no contract, no loop.
 
+Autonomous tick (no user present): see the klaudia skill's `ref/loop.md`; it fills the fields below.
+
 | Field | Value |
 |---|---|
 | Trigger | `CREW waitall` finishing in the background / scheduled wake-up / pipeline result |

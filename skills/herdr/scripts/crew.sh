@@ -9,10 +9,12 @@ usage() {
 crew.sh — crew helper for /herdr
 
   crew.sh status                    one line per agent: pane | status | backend | context % | title (OVER-50% flagged)
-  crew.sh spawn [--cc|--oc|--cs|--cx] [--web] [--review] <name> <cwd>
+  crew.sh spawn [--cc|--oc|--cs|--cx] [--web] [--review] [--agent NAME] <name> <cwd>
                                     new herdr workspace -> ready crew agent: OpenCode v2 headless,
                                     reasoning on, by default; --cc = Claude Code on the gateway (CREW_CC_CMD), or CREW_HARNESS=cc;
                                     --cs = Claude Sonnet on the Anthropic account (CREW_CS_CMD);
+                                    --agent NAME = (--cs/--cc) run the Claude Code subagent ~/.claude/agents/NAME.md with its
+                                    own tools and limits, e.g. spawn --cs --agent advisor advisor <cwd>;
                                     --cx = Codex (second-family reviewer, see SKILL.md);
                                     --web = researcher: OpenCode agent may use webfetch (websearch stays denied)
                                     --review = read-only reviewer profile (opencode/crew-review.json): edits only its
@@ -22,15 +24,20 @@ crew.sh — crew helper for /herdr
   crew.sh send <target> <brief.md>  one polite pointer sentence to an idle agent (no waiting)
   crew.sh wait <target> [ms]        wait until idle/done/blocked; prints the final state. OpenCode/Codex agents:
                                     '<name> done KILLED' = the turn was interrupted (state 'done 99');
-                                    '<name> done NO-REPORT' + exit 3 = no report file newer than the send
-                                    (<work>/<name>/report.md, or the .work/<name>/*report*.md the brief names)
-  crew.sh waitall <t1> <t2> ...     wait for several agents in turn; prints state per agent (exit 3 if any NO-REPORT)
+                                    '<name> done NO-REPORT' = no report file newer than the send
+                                    (<work>/<name>/report.md, or the .work/<name>/*report*.md the brief names);
+                                    Codex 'API-ERROR' adds ': <first error message>' (160 chars, tokens redacted)
+                                    exit codes: 0 ok, 3 NO-REPORT, 4 API-ERROR, 5 KILLED/ABORTED, 6 FILTERED, 7 LIMIT, 8 TIMEOUT
+                                    (still working); with several notes the cause beats NO-REPORT
+  crew.sh waitall <t1> <t2> ...     wait for several agents in turn; prints state per agent (exit code of the last failure)
   crew.sh tail <target> [lines]     last N lines of the agent terminal (default 25)
   crew.sh ctx <target>              context fill of one agent, e.g. 'r2-d2 43%' (OVER-50% when past CREW_CTX_LIMIT)
   crew.sh approve <target>          answer a blocked dialog: folder trust -> Yes, new MCP server -> skip, else press 1 (read it with tail first)
   crew.sh clear <target>            fresh context: /clear (Claude Code) or a new session (OpenCode)
   crew.sh retire <target>           exit claude and close its workspace (only agents you spawned)
   crew.sh dock <agent>...            move running agents into the coordinator's "crew" tab (spawn does this itself)
+  crew.sh tidy                      close show.sh panes of the crew tab whose log ends with '[show] exit=' (log stays); LIST
+                                    agents in state done with a report and the exact 'CREW retire <name>' line (never retires)
   crew.sh help                      this help
 
 <target> is a herdr agent name (e.g. api-agent) or pane id (e.g. w9:p1).
@@ -93,7 +100,19 @@ scrub_names() {   # names to unset in a launcher pane: matching exports of this 
   print -r -- ${(u)out}
 }
 zmodload -F zsh/stat b:zstat
-NO_REPORT_RC=3   # wait/waitall exit code when a headless turn ended without a fresh report
+# wait/waitall exit codes, one per failure state (documented in `crew.sh help`)
+NO_REPORT_RC=3 API_ERROR_RC=4 KILLED_RC=5 FILTERED_RC=6 LIMIT_RC=7 TIMEOUT_RC=8
+note_rc() {   # $1 = state note, e.g. "API-ERROR NO-REPORT"; returns the exit code (the cause beats NO-REPORT)
+  case "$1" in
+    *FILTERED*)                 return $FILTERED_RC ;;
+    *LIMIT*)                    return $LIMIT_RC ;;
+    *API-ERROR*)                return $API_ERROR_RC ;;
+    *KILLED*|*ABORTED*)         return $KILLED_RC ;;
+    *TIMEOUT*)                  return $TIMEOUT_RC ;;
+    *NO-REPORT*)                return $NO_REPORT_RC ;;
+  esac
+  return 0
+}
 
 work_dir() {   # the coordinator's .work folder: CREW_WORK, else <git top>/.work, else empty
   local top; top=$(git rev-parse --show-toplevel 2>/dev/null)
@@ -125,12 +144,29 @@ report_missing() {   # $1 = agent data dir
   (( m[1] < ts ))
 }
 
-# shared tail of oc_wait/cx_wait: appends NO-REPORT, prints the line, returns NO_REPORT_RC when flagged
-finish_wait() {   # $1 = name, $2 = agent data dir, $3 = note so far
-  local note="$3" rc=0
-  report_missing "$2" && { note="${note:+$note }NO-REPORT"; rc=$NO_REPORT_RC; }
-  print -- "$1 done${note:+ $note}"
-  return $rc
+# first error message of a failed Codex turn: error.message (or detail) from the newest events file, else the
+# "detail" of stderr.log; one line, tokens redacted, at most 160 chars
+cx_error_msg() {   # $1 = agent data dir
+  local d="$1" msg="" ev; local -a evs; evs=($d/events-*.jsonl(NOm)); ev=${evs[1]:-}
+  [[ -n "$ev" ]] && msg=$(jq -R -r 'fromjson? | select(.type=="turn.failed" or .type=="error")
+    | (.error.message // .message // .error.detail // .detail // empty)' "$ev" 2>/dev/null | head -1)
+  [[ -z "$msg" && -s "$d/stderr.log" ]] && msg=$(grep -o '"detail": *"[^"]*"' "$d/stderr.log" 2>/dev/null | head -1 | sed -E 's/^"detail": *"//; s/"$//')
+  [[ -n "$msg" ]] || return 0
+  msg=$(print -r -- "$msg" | tr '\n\t' '  ' | perl -pe '
+    s/\b(Bearer|Basic)\s+[^\s"\x27]+/$1 [redacted]/gi;
+    s/\b(authorization|api[_-]?key|token|secret|password)(["\x27]?\s*[=:]\s*)[^\s,;"\x27]+/$1$2\[redacted]/gi;
+    s/\bsk-[A-Za-z0-9_-]{8,}/[redacted]/g; s/\bgh[pousr]_[A-Za-z0-9]{16,}/[redacted]/g;
+    s/\bglpa[t]-[A-Za-z0-9_-]{10,}/[redacted]/g; s/\beyJ[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*/[redacted]/g')
+  (( ${#msg} > 160 )) && msg="${msg[1,157]}..."
+  print -r -- "$msg"
+}
+
+# shared tail of oc_wait/cx_wait: appends NO-REPORT, prints the line (+ $4 = detail), returns the failure's exit code
+finish_wait() {   # $1 = name, $2 = agent data dir, $3 = note so far, $4 = optional detail
+  local note="$3"
+  report_missing "$2" && note="${note:+$note }NO-REPORT"
+  print -r -- "$1 done${note:+ $note}${4:+: $4}"
+  note_rc "$note"
 }
 need_jq() { command -v jq >/dev/null || die "jq is required (brew install jq)"; }
 
@@ -349,13 +385,20 @@ PY
 cmd_spawn() {
   need_jq
   local harness="${CREW_HARNESS:-oc}"
-  local web=0 review=0
+  local web=0 review=0 agent=""
   while [[ "${1:-}" == --* ]]; do
-    case "$1" in --oc) harness=oc ;; --cc) harness=cc ;; --cs) harness=cs ;; --cx) harness=cx ;; --web) web=1 ;; --review) review=1 ;; *) die "unknown option: $1" ;; esac
+    case "$1" in --oc) harness=oc ;; --cc) harness=cc ;; --cs) harness=cs ;; --cx) harness=cx ;; --web) web=1 ;; --review) review=1 ;;
+      --agent) shift; agent="${1:-}"; [[ -n "$agent" ]] || die "--agent needs a name (a file in ~/.claude/agents/NAME.md)" ;;
+      *) die "unknown option: $1" ;; esac
     shift
   done
   [[ "$harness" == oc || "$harness" == cc || "$harness" == cs || "$harness" == cx ]] || die "CREW_HARNESS must be oc, cc, cs or cx"
   (( review )) && [[ "$harness" != oc ]] && die "--review is an OpenCode profile; Claude Code and Codex agents do not have it"
+  if [[ -n "$agent" ]]; then
+    [[ "$harness" == cs || "$harness" == cc ]] || die "--agent is a Claude Code option; use it with --cs or --cc"
+    [[ "$agent" =~ '^[a-z][a-z0-9_-]*$' ]] || die "--agent name must match [a-z][a-z0-9_-]*"
+    [[ -f "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agents/$agent.md" ]] || die "no such agent: ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agents/$agent.md"
+  fi
   local name="${1:-}" cwd="${2:-}"
   [[ -n "$name" && -n "$cwd" ]] || die "usage: crew.sh spawn <name> <cwd>"
   [[ "$name" =~ '^[a-z][a-z0-9_-]{0,31}$' ]] || die "name must match [a-z][a-z0-9_-]{0,31}"
@@ -374,7 +417,7 @@ cmd_spawn() {
   sleep 1
   local want=crew choice="${CREW_CC_CHOICE:-}" launch="$CC_CMD"
   [[ "$harness" == cs ]] && { want=sonnet; choice="${CREW_CS_CHOICE:-}"; launch="$CS_CMD"; }
-  herdr pane run "$pane" "unset $(scrub_names); $launch --disallowedTools $NO_SUBAGENT_TOOLS" >/dev/null || die "pane run $launch failed ($pane)"
+  herdr pane run "$pane" "unset $(scrub_names); $launch ${agent:+--agent $agent }--disallowedTools $NO_SUBAGENT_TOOLS" >/dev/null || die "pane run $launch failed ($pane)"
   if [[ -n "${CREW_CC_MENU:-}" ]]; then
     [[ -n "$choice" ]] || die "CREW_CC_MENU is set but no menu choice for $want (CREW_CC_CHOICE/CREW_CS_CHOICE)"
     herdr pane wait-output "$pane" --match "$CREW_CC_MENU" --timeout 20000 >/dev/null || die "launcher menu did not appear ($pane)"
@@ -439,7 +482,9 @@ cmd_wait() {
   elif herdr agent read "$target" --source recent-unwrapped --lines 40 2>/dev/null | grep -qi "API Error"; then
     note=" API-ERROR"
   fi
+  [[ "$st" == working ]] && note=" TIMEOUT"
   print -- "$target $st$note"
+  note_rc "$note"
 }
 
 cmd_waitall() {
@@ -537,6 +582,42 @@ cmd_dock() {
   done
 }
 
+cmd_tidy() {
+  # Close finished show.sh panes of the coordinator's crew tab; list done agents for the coordinator to retire.
+  # Only panes of this tab are looked at (never other workspaces). Agents are never retired here.
+  need_jq
+  local home tab logdir log name term pane work d rep p n st
+  home=$(herdr pane current 2>/dev/null | jq -r '.result.pane.workspace_id // empty')
+  [[ -n "$home" ]] || die "tidy: not inside herdr"
+  tab=$(herdr tab list --workspace "$home" 2>/dev/null | jq -r '.result.tabs[] | select(.label=="crew") | .tab_id' | head -1)
+  [[ -n "$tab" ]] || { print -- "tidy: no crew tab"; return 0; }
+  local panes; panes=$(herdr pane list 2>/dev/null | jq -r --arg t "$tab" '.result.panes[] | select(.tab_id==$t) | [.pane_id, .terminal_id] | @tsv')
+  logdir=${SHOW_LOG_DIR:-$HOME/.cache/herdr-show}
+  for log in "$logdir"/*.log(N); do
+    name=${log:t:r}; [[ -s "$log.term" ]] || continue
+    [[ "$(tail -n 1 "$log" 2>/dev/null)" == '[show] exit='* ]] || continue
+    term=$(<"$log.term"); pane=$(print -r -- "$panes" | awk -F'\t' -v t="$term" '$2==t {print $1; exit}')
+    [[ -n "$pane" ]] || continue
+    herdr pane close "$pane" >/dev/null 2>&1 && print -- "closed $name (pane $pane, log $log)"
+  done
+  work=$(work_dir)
+  local -a ready
+  for d in "$OC_DATA_ROOT"/*(N/) "$CX_DATA_ROOT"/*(N/); do   # headless agents: done, in this tab, report newer than the send
+    n=${d:t}
+    if oc_is "$n" && [[ "${d:h}" == "$OC_DATA_ROOT" ]]; then st=$(oc_state "$n")
+    elif cx_is "$n" && [[ "${d:h}" == "$CX_DATA_ROOT" ]]; then st=$(cx_state "$n"); else continue; fi
+    [[ "$st" == done ]] || continue
+    pane=$(pane_of "$n"); [[ -n "$pane" ]] && print -r -- "$panes" | grep -q "^${pane}	" || continue
+    rep=$work/$n/report.md; [[ -s "$d/sent" ]] && read -r _ rep < "$d/sent"
+    [[ -f "${rep:-$work/$n/report.md}" ]] && ! report_missing "$d" && ready+=("$n")
+  done
+  while IFS=$'\t' read -r n p; do   # herdr-listed agents (Claude Code): done, in this tab, report present
+    print -r -- "$panes" | grep -q "^${p}	" && [[ -f "$work/$n/report.md" ]] && ready+=("$n")
+  done < <(herdr agent list 2>/dev/null | jq -r '.result.agents[] | select(.agent_status=="done" and .name != null) | [.name, .pane_id] | @tsv')
+  for n in ${(u)ready}; do print -- "$n done, report ready: CREW retire $n"; done
+  return 0
+}
+
 # ---- OpenCode headless implementation -------------------------------------------------------------
 oc_spawn() {
   local name="$1" cwd="$2" web="${3:-0}" review="${4:-0}" d out pane ver dwt=""
@@ -615,7 +696,7 @@ oc_wait() {
     sleep 5; (( waited += 5000 ))
   done
   st=$(oc_state "$name")
-  [[ "$st" == working ]] && { print -- "$name working (timeout)"; return; }
+  [[ "$st" == working ]] && { print -- "$name working TIMEOUT"; return $TIMEOUT_RC; }
   read -r _ rc _ note < "$(oc_dir "$name")/state"
   [[ -z "$note" && "${rc:-0}" != 0 ]] && note="API-ERROR(exit $rc)"
   herdr pane read "$(pane_of "$name")" --source recent-unwrapped --lines 40 2>/dev/null | filtered && note="FILTERED"
@@ -734,10 +815,11 @@ cx_wait() {
     sleep 5; (( waited += 5000 ))
   done
   st=$(cx_state "$name")
-  [[ "$st" == working ]] && { print -- "$name working (timeout)"; return; }
+  [[ "$st" == working ]] && { print -- "$name working TIMEOUT"; return $TIMEOUT_RC; }
   read -r _ rc _ note < "$(cx_dir "$name")/state"
   [[ -z "$note" && "${rc:-0}" != 0 ]] && note="API-ERROR(exit $rc)"
-  finish_wait "$name" "$(cx_dir "$name")" "$note"
+  local detail=""; [[ "$note" == API-ERROR* ]] && detail=$(cx_error_msg "$(cx_dir "$name")")
+  finish_wait "$name" "$(cx_dir "$name")" "$note" "$detail"
 }
 
 cx_retire() {
@@ -766,6 +848,7 @@ case "${1:-help}" in
   clear)   shift; cmd_clear "$@" ;;
   retire)  shift; cmd_retire "$@" ;;
   dock)    shift; cmd_dock "$@" ;;
+  tidy)    shift; cmd_tidy "$@" ;;
   usage)   shift; "$CX_USAGE" --refresh; "$CX_USAGE" ledger "${1:-30}" ;;
   help|how|-h|--help) usage ;;
   *) usage; exit 2 ;;

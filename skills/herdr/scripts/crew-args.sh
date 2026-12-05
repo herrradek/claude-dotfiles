@@ -4,30 +4,6 @@
 # one short line per agent or a single status word.
 set -u
 
-# ---- configuration (environment variables, documented in README.md) ----------------------------------
-# CREW_MODEL         model id the gateway serves to the crew (the open-weight model). It must appear in
-#                    the agent's process info, which is how crew.sh tells crew panes from paid sessions.
-# CREW_CC_CMD        command that starts a Claude Code crew agent on the gateway (default: claude --model $CREW_MODEL)
-# CREW_CC_MENU       optional: text of a launcher menu to wait for; empty = no menu
-# CREW_CC_CHOICE     optional: menu option to pick for the crew model; CREW_CS_CHOICE for the Sonnet harness
-# CREW_GUARDRAIL_RE  if your gateway filters prompts, set this to (an extended regex of) its rejection
-#                    message; wait then reports FILTERED. Empty = feature off.
-# CREW_CS_MODEL      model flag for the --cs harness (default sonnet); CREW_CS_CMD overrides the whole command
-# CREW_REPO_GLOB     shell glob of worktrees where crew agents may commit and run docker test containers
-#                    (e.g. "$HOME/src/myapp-*"); empty = no extra permissions are granted
-# CREW_WORK          the coordinator's .work folder (default: <git toplevel>/.work)
-# CREW_CTX_LIMIT     context fill (%) above which an agent is flagged OVER (default 50)
-HERE="${0:A:h}"
-MODEL_TAG="${CREW_MODEL:-open-weight-coder}"
-REPO_GLOB="${CREW_REPO_GLOB:-}"
-CC_MENU="${CREW_CC_MENU:-}"
-CC_CHOICE="${CREW_CC_CHOICE:-}"
-CS_CHOICE="${CREW_CS_CHOICE:-}"
-GUARDRAIL_RE="${CREW_GUARDRAIL_RE:-}"
-filtered() {   # stdin = recent pane text; true when the gateway rejection message is in it
-  [[ -n "$GUARDRAIL_RE" ]] && grep -qE -- "$GUARDRAIL_RE"
-}
-
 usage() {
   cat <<'USAGE'
 crew-args.sh — Claude Code-only crew helper for /herdr (extra launcher args via CREW_CLAUDE_ARGS)
@@ -52,6 +28,37 @@ USAGE
 }
 
 die() { print -u2 -- "crew: $*"; exit 1; }
+# ---- configuration (owner settings file or environment variables, documented in README.md) ----------
+# CREW_BASE_URL      OpenAI-compatible endpoint serving the crew model (OpenCode harness)
+# CREW_API_KEY_FILE  file holding that endpoint's API key (a path, never the key)
+# CREW_MODEL         model id the gateway serves to the crew (the crew model). It must appear in
+#                    the agent's process info, which is how crew.sh tells crew panes from paid sessions.
+# CREW_CTX_WINDOW    context limit of CREW_MODEL in tokens (also written into the per-agent config)
+# CREW_CC_CMD        command that starts a Claude Code crew agent on the gateway (default: claude --model $CREW_MODEL)
+# CREW_CC_MENU       optional: text of a launcher menu to wait for; empty = no menu
+# CREW_CC_CHOICE     optional: menu option to pick for the crew model; CREW_CS_CHOICE for the Sonnet harness
+# CREW_GUARDRAIL_RE  if your gateway filters prompts, set this to (an extended regex of) its rejection
+#                    message; wait then reports FILTERED. Empty = feature off.
+# CREW_CS_MODEL      model flag for the --cs harness (default sonnet); CREW_CS_CMD overrides the whole command
+# CREW_REPO_GLOB     shell glob of worktrees where crew agents may commit and run docker test containers
+#                    (e.g. "$HOME/work/widget-*"); empty = no extra permissions are granted
+# CREW_WORK          the coordinator's .work folder (default: <git toplevel>/.work)
+# CREW_MAIN_REPO     the coordinator's main checkout; never mountable into an agent's docker container
+#                    (default: <git toplevel>)
+# CREW_CTX_LIMIT     context fill (%) above which an agent is flagged OVER (default 50)
+HERE="${0:A:h}"
+# Owner settings: ${CREW_CONFIG:-~/.config/herdr-crew/crew.env}, see scripts/crew-config.zsh
+source "$HERE/crew-config.zsh"
+[[ "${1:-help}" == (help|how|-h|--help) ]] || crew_config_load "${CREW_CONFIG:-$HOME/.config/herdr-crew/crew.env}" || exit 1
+MODEL_TAG="${CREW_MODEL:-}"
+REPO_GLOB="${CREW_REPO_GLOB:-}"
+CC_MENU="${CREW_CC_MENU:-}"
+CC_CHOICE="${CREW_CC_CHOICE:-}"
+CC_CMD="${CREW_CC_CMD:-claude --model $MODEL_TAG}"
+GUARDRAIL_RE="${CREW_GUARDRAIL_RE:-}"
+filtered() {   # stdin = recent pane text; true when the gateway rejection message is in it
+  [[ -n "$GUARDRAIL_RE" ]] && grep -qE -- "$GUARDRAIL_RE"
+}
 need_jq() { command -v jq >/dev/null || die "jq is required (brew install jq)"; }
 
 pane_of() {
@@ -60,7 +67,7 @@ pane_of() {
 
 backend_of() {
   local pane="$1"
-  if herdr pane process-info --pane "$pane" 2>/dev/null | grep -qF -- "$MODEL_TAG"; then
+  if herdr pane process-info --pane "$pane" 2>/dev/null | grep -q "$MODEL_TAG"; then
     print crew
   else
     print OTHER
@@ -77,10 +84,9 @@ ctx_of() {
 
 # Above this fill a model gets noticeably worse: no new brief, hand over instead (SKILL.md, "Context budget").
 CTX_LIMIT=${CREW_CTX_LIMIT:-50}
-# Crew agents never start their own sub-agents: only the coordinator spawns (user decision).
+# Crew agents never start their own sub-agents: only the coordinator spawns.
 # An agent that needs more hands reports a SPLIT REQUEST (METHOD.md section 5).
 NO_SUBAGENT_TOOLS="Agent,Task,Workflow,SendMessage,ListAgents"
-CC_CMD="${CREW_CC_CMD:-claude --model $MODEL_TAG}"
 
 cmd_status() {
   need_jq
@@ -139,7 +145,7 @@ dock_in_crew_tab() {
 }
 
 # Old report files under .work/<name>/ from an earlier unit with the same agent
-# name looked like fresh results three times. Move them aside on spawn.
+# name look like fresh results. Move them aside on spawn.
 archive_old_reports() {
   local name="$1" top work dir stamp f moved=0
   top=$(git rev-parse --show-toplevel 2>/dev/null)
@@ -158,18 +164,17 @@ archive_old_reports() {
 }
 
 # Crew agents in project worktrees (CREW_REPO_GLOB) may stage, commit and restore files
-# without a prompt, and may not run rm or git clean (user decision). They may also run the
-# test suites in throwaway Docker containers that mount such a worktree (user decision).
+# without a prompt, and may not run rm or git clean. They may also run the
+# test suites in throwaway Docker containers that mount such a worktree.
 # Merged into that worktree's
 # .claude/settings.local.json; keep that file out of git (.gitignore).
 allow_git_in_worktree() {
   local cwd="${1:A}"
-  [[ -n "$REPO_GLOB" ]] || return 0
-  [[ "$cwd" == ${~REPO_GLOB} ]] || return 0
+  [[ "$cwd" == ${~CREW_REPO_GLOB} ]] || return 0
   mkdir -p "$cwd/.claude" || return 0
-  python3 - "$cwd/.claude/settings.local.json" "$REPO_GLOB" <<'PY' || print -u2 "crew: could not update $cwd/.claude/settings.local.json"
+  python3 - "$cwd/.claude/settings.local.json" "$CREW_REPO_GLOB" <<'PY' || print -u2 "crew: could not update $cwd/.claude/settings.local.json"
 import json, os, sys
-path, repo_glob = sys.argv[1], sys.argv[2]
+path, repo_glob = sys.argv[1:3]
 rules = ["Bash(git add *)", "Bash(git commit *)", "Bash(git checkout -- *)", "Bash(git restore *)",
          f"Bash(docker run --rm -v {repo_glob}:*)"]
 data = {}
@@ -179,7 +184,7 @@ if os.path.exists(path):
 perms = data.setdefault("permissions", {})
 allow = perms.setdefault("allow", [])
 allow.extend(r for r in rules if r not in allow)
-# Removals stay with the coordinator (user decision): agents list them as
+# Removals stay with the coordinator: agents list them as
 # "REMOVAL REQUEST:" in their report instead of deleting.
 deny = perms.setdefault("deny", [])
 deny.extend(r for r in ["Bash(rm *)", "Bash(git clean *)"] if r not in deny)
@@ -208,11 +213,11 @@ cmd_spawn() {
   [[ -n "$pane" ]] || die "no root pane in: $out"
 
   sleep 1
-  herdr pane run "$pane" "$CC_CMD --disallowedTools $NO_SUBAGENT_TOOLS ${CREW_CLAUDE_ARGS:-}" >/dev/null || die "pane run failed ($pane): $CC_CMD"
-  if [[ -n "$CC_MENU" ]]; then   # optional launcher menu
-    herdr pane wait-output "$pane" --match "$CC_MENU" --timeout 20000 >/dev/null || die "launcher menu did not appear ($pane)"
-    [[ -n "$CC_CHOICE" ]] || die "CREW_CC_MENU is set but CREW_CC_CHOICE is empty"
-    herdr pane run "$pane" "$CC_CHOICE" >/dev/null || die "could not choose option $CC_CHOICE ($pane)"
+  herdr pane run "$pane" "$CC_CMD --disallowedTools $NO_SUBAGENT_TOOLS ${CREW_CLAUDE_ARGS:-}" >/dev/null || die "pane run $CC_CMD failed ($pane)"
+  if [[ -n "${CREW_CC_MENU:-}" ]]; then
+    [[ -n "${CREW_CC_CHOICE:-}" ]] || die "CREW_CC_MENU is set but CREW_CC_CHOICE is empty"
+    herdr pane wait-output "$pane" --match "$CREW_CC_MENU" --timeout 20000 >/dev/null || die "launcher menu did not appear ($pane)"
+    herdr pane run "$pane" "$CREW_CC_CHOICE" >/dev/null || die "could not choose option $CREW_CC_CHOICE ($pane)"
   fi
 
   # Wait for Claude Code to come up. A first visit to a folder shows a trust
@@ -313,7 +318,7 @@ cmd_retire() {
   pane=$(pane_of "$target"); [[ -n "$pane" ]] || die "unknown agent: $target"
   ws=$(herdr agent get "$target" | jq -r '.result.agent.workspace_id')
   # Keep the last screen as evidence: an error shown only on screen (not in the transcript)
-  # was once lost when the pane closed.
+  # is lost when the pane closes.
   local top work shot
   top=$(git rev-parse --show-toplevel 2>/dev/null); work="${CREW_WORK:-${top:+$top/.work}}"
   if [[ -n "$work" ]]; then

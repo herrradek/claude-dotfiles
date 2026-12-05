@@ -1,0 +1,33 @@
+{
+ "id": "example-widget",
+ "project": "acme/widget",
+ "mr_iid": 42,
+ "mr_title": "feat(cart): apply a percentage discount to the cart total",
+ "base_sha": "1111111111111111111111111111111111111111",
+ "head_sha": "2222222222222222222222222222222222222222",
+ "merge_sha": "3333333333333333333333333333333333333333",
+ "domain": "cart/discounts",
+ "priority": "medium",
+ "brief": "# MR !42: feat(cart): apply a percentage discount to the cart total\n\n## Summary\n\nA cart can carry a discount code worth 0-100 percent. `apply_discount(cart, percent)` returns the new total in cents. The discount is applied to the sum of the line items, the shipping fee is not discounted, and the result is never negative.\n\n## Acceptance criteria\n\n- 10 percent off a cart of 2000 cents plus 500 cents shipping gives 2300.\n- 100 percent off gives only the shipping fee.\n- The total is rounded to whole cents.",
+ "brief_redactions": ["Known issue: percent values above 100 are not validated (follow-up ticket)"],
+ "notes": "Synthetic example case: the project, shas, files and defect are made up to show the format.",
+ "defects": [
+  {
+   "id": "Q1",
+   "file": "app/src/services/cart.py",
+   "function_or_area": "apply_discount shipping fee",
+   "behaviour": "The discount is applied to the total including shipping, so the shipping fee is discounted too and 100 percent off gives 0 instead of the shipping fee.",
+   "introduced_by_mr": true,
+   "confirming_test": {
+    "path": "app/tests/test_cart_discount.py",
+    "test_id": "tests/test_cart_discount.py::test_full_discount_keeps_shipping",
+    "fails_on": "2222222222222222222222222222222222222222",
+    "passes_on": "4444444444444444444444444444444444444444",
+    "runner": "pytest",
+    "image": {"fails_on": "crew-widget-app:1", "passes_on": "crew-widget-app:1"},
+    "observed_failure": "assert 0 == 500"
+   },
+   "fix_ref": "widget#77"
+  }
+ ]
+}

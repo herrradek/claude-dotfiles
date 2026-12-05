@@ -1,0 +1,94 @@
+# EXAMPLE registry of hard rules for a project manager agent and its crew: all rules are made up.
+# JSON-compatible YAML: edit as JSON, lint with python3 rules/rules_lint.py.
+# Source and enforcer paths are read from this folder when relative.
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "GL-001",
+      "statement": "Before taking a ticket, read the live labels of the issue and of every related merge request; never take a ticket that another owner has already claimed.",
+      "scope": "project",
+      "source": ["../SKILL.md:1-5"],
+      "date_added": "2026-01-10",
+      "enforcement": "prose",
+      "enforced_by": null,
+      "hookable": {
+        "value": true,
+        "why": "a PreToolUse hook can fetch the issue and block a label change when a foreign owner label is present"
+      },
+      "params": {
+        "claim.owner_labels": {"alice": "ALICE", "bob": "BOB"}
+      }
+    },
+    {
+      "id": "GL-002",
+      "statement": "Merge only with the head SHA of the reviewed commit pinned in the merge API call, and require state merged afterwards.",
+      "scope": "all",
+      "source": ["../SKILL.md:1-5"],
+      "date_added": "2026-01-12",
+      "enforcement": "config",
+      "enforced_by": "../tools/mr_merge.sh",
+      "hookable": {
+        "value": false,
+        "why": "already enforced by the merge script, which refuses to merge when the heads differ"
+      },
+      "params": {}
+    },
+    {
+      "id": "GL-003",
+      "statement": "Never approve a merge request on behalf of the user; approval is a human act.",
+      "scope": "all",
+      "source": ["../SKILL.md:1-5"],
+      "date_added": "2026-01-15",
+      "enforcement": "prose",
+      "enforced_by": null,
+      "hookable": {
+        "value": true,
+        "why": "a hook can block the approve endpoint of the merge request API"
+      },
+      "params": {}
+    },
+    {
+      "id": "CREW-001",
+      "statement": "At most two writing agents run in parallel.",
+      "scope": "herdr",
+      "source": ["../SKILL.md:1-5"],
+      "date_added": "2026-01-20",
+      "enforcement": "prose",
+      "enforced_by": null,
+      "hookable": {
+        "value": true,
+        "why": "the spawn helper can count live crew panes and refuse a third writer"
+      },
+      "params": {"crew.max_writers": 2}
+    },
+    {
+      "id": "CREW-002",
+      "statement": "Crew agents never hold tracker credentials; the helper unsets them before an agent starts.",
+      "scope": "herdr",
+      "source": ["../SKILL.md:1-5"],
+      "date_added": "2026-01-22",
+      "enforcement": "config",
+      "enforced_by": "../../herdr/scripts/crew.sh",
+      "hookable": {
+        "value": false,
+        "why": "enforced where the agent process is started, not on a tool call"
+      },
+      "params": {}
+    },
+    {
+      "id": "KL-001",
+      "statement": "A status report gives only numbers computed from the live tracker data, each with its source; an unknown value is written as unknown.",
+      "scope": "klaudia",
+      "source": ["../SKILL.md:1-5"],
+      "date_added": "2026-02-01",
+      "enforcement": "prose",
+      "enforced_by": null,
+      "hookable": {
+        "value": false,
+        "why": "whether a number is traceable to its source needs a reader, not a script"
+      },
+      "params": {"report.max_lines": 60}
+    }
+  ]
+}

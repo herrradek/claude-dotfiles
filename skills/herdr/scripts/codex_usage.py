@@ -2,8 +2,7 @@
 """codex_usage.py: Codex limit, reset and token tracking for /herdr (the Codex leg).
 
 Source of truth: `codex app-server` JSON-RPC `account/rateLimits/read` (the same data the Codex TUI
-`/status` uses). On a ChatGPT Business-style workspace with per-user credits this is an individual
-credit limit with a periodic reset; 5h/weekly windows (primary/secondary) are shown too whenever the server sends them.
+`/status` uses). This is the account's usage limit with a periodic reset; further windows (primary/secondary) are shown too whenever the server sends them.
 
   codex_usage.py                 one line, refreshed when the cache is older than TTL (300 s)
   codex_usage.py --cached        one line from cache only, never blocks; refreshes in background if stale
@@ -16,9 +15,8 @@ credit limit with a periodic reset; 5h/weekly windows (primary/secondary) are sh
   codex_usage.py ledger [days]   per-agent totals over the last N days (default 30)
   codex_usage.py help | how      this text, plus how to read the numbers
 
-How to read it: "Limit 3% (30/1000 cr)" = 30 of 1000 credits used this period; "reset" = when it
-returns to 0. A credit delta per turn is exact only when one Codex agent runs at a time (parallel
-turns share one counter); token counts per turn are always exact.
+How to read it: "Limit 3% (30/1000)" = 30 of 1000 units used this period; "reset" = when it
+returns to 0. Parallel turns share one counter; token counts per turn are exact.
 """
 import json
 import os
@@ -120,7 +118,7 @@ def line(snap: dict) -> str:
     if snap.get("limit"):
         used, limit = snap.get("used") or 0.0, snap["limit"]
         pct = round(100 * used / limit)
-        segs.append(f"Limit {pct}% ({used:.0f}/{limit:.0f} cr)")
+        segs.append(f"Limit {pct}% ({used:.0f}/{limit:.0f})")
         if snap.get("resets_at"):
             segs.append(f"reset {fmt_reset(snap['resets_at'], True)}")
     for w in snap.get("windows", []):

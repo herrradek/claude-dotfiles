@@ -16,8 +16,8 @@ code and the evidence, not from the author's explanation.
 1. Every acceptance criterion in the brief: met or not, with the file and line that shows it.
 2. Run the test command from the brief yourself and copy the summary line. Count skipped tests; a skipped test is
    not evidence that a criterion is met. Docker is running: use the test command exactly as written (e.g.
-   `docker run --rm -v <absolute worktree>:/repo -w /repo/... <image> sh -c "..."`, the run pulls the image itself,
-   no `docker pull`). If that exact command is refused, stop and copy the refusal message into the report rather
+   `docker run --rm --network none -v <absolute worktree>:/repo -w /repo/... <prebuilt image> sh -c "..."`, no
+   `docker pull`, no installs inside the container). If that exact command is refused, stop and copy the refusal message into the report rather
    than switching to a local venv or another Python version.
 3. The author's PROOF line: does the evidence really show what it claims?
 4. Edge cases: empty input, errors, unusual values; changes outside the brief's scope; leftover debug code or secrets.

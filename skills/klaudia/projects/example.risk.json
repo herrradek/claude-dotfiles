@@ -1,0 +1,38 @@
+{
+  "name": "example",
+  "notes": "Synthetic risk tier rules for the example project acme/widget (backend in src/widget, web client in web/). T2 = billing and payment logic, database migrations, auth/permissions. T0 = docs, tests, comments, CI cosmetics. T1 = everything else. Path rules are anchored on the real layout; never match a T2 area by a substring of the path. The first path rule that matches a file wins, so T0 rules come first.",
+  "path_rules": [
+    {"id": "docs", "tier": "T0", "path": "^docs/|\\.md$|^\\.gitlab/(issue|merge_request)_templates/"},
+    {"id": "backend-tests", "tier": "T0", "path": "^tests/"},
+    {"id": "web-tests", "tier": "T0", "path": "(^|/)[^/]*\\.(test|spec)\\.[jt]sx?$|^web/src/test/"},
+
+    {"id": "migration", "tier": "T2", "path": "^migrations/|^alembic\\.ini$"},
+    {"id": "auth-permission-code", "tier": "T2", "path": "^src/widget/(auth|permissions)/"},
+    {"id": "billing-service", "tier": "T2", "path": "^src/widget/services/(invoice_[a-z_]+|pricing|tax|discount|payment_[a-z_]+|refund)\\.py$"},
+    {"id": "billing-model", "tier": "T2", "path": "^src/widget/models/", "exclude": "/(__init__|scratch_[a-z_]+|mailer[a-z_]*)\\.py$"},
+    {"id": "billing-router", "tier": "T2", "path": "^src/widget/routers/", "exclude": "/(__init__|status|ping|mailer)\\.py$"}
+  ],
+  "diff_rules": [
+    {"id": "auth-permission-diff", "tier": "T2", "path": "^src/.*\\.py$", "pattern": "\\b(require_role|get_current_user|current_user|is_admin|has_permission|authorize)\\b"},
+    {"id": "billing-diff", "tier": "T2", "path": "^(src|scripts)/.*\\.py$", "pattern": "\\b(invoice|payout|refund)\\b", "flags": "i"}
+  ],
+  "comment_prefixes": {
+    ".py": ["#"],
+    ".sh": ["#"],
+    ".yml": ["#"],
+    ".yaml": ["#"],
+    ".ts": ["//", "/*", "*"],
+    ".tsx": ["//", "/*", "*", "{/*"],
+    ".js": ["//", "/*", "*"]
+  },
+  "cosmetic": [
+    {"id": "ci-cosmetic", "path": "^\\.gitlab-ci\\.yml$", "pattern": "^\\s*(-\\s*)?(echo|printf)\\b"}
+  ],
+  "human_look": {
+    "id": "web-displayed-values",
+    "path": "^web/src/(pages|components|lib)/",
+    "exclude": "(^|/)[^/]*\\.(test|spec)\\.[jt]sx?$",
+    "pattern": "price|discount|\\btax\\b|invoice|refund|total",
+    "flags": "i"
+  }
+}

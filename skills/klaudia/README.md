@@ -27,7 +27,14 @@ release), Klaus (tests, coverage, mutation), Krystian (security) and Kinga
 | `rules/rules_lint.py`, `rules/registry.example.yaml` | linter for a registry of hard rules (schema, unique ids, existing source files and lines, conflicting params, near-duplicate statements, hook/config rules with a missing enforcer); the registry here is a made-up example, `python3 rules/rules_lint.py` lints it |
 | `tools/mr_merge.sh` | push branch, create MR, SHA-pinned merge and sync main for personal repos in one namespace; needs `MR_MERGE_HOST` and `MR_MERGE_NAMESPACE`, refuses to run without them |
 | `evals/review/` | eval of AI code reviewers: `run.py` (run, grade, report; reviewers codex, opencode, claude-sonnet, claude-opus), `grading.py`, `adapters.py`, `schema.json`, README, one synthetic case `cases/example-widget.json`; the repo comes from `--repo` or `REVIEW_EVAL_REPO` |
-| `tests/` | pytest suite with synthetic fixtures (no network); includes `test_rules_lint.py`, `test_review_runner.py`, `test_review_cases.py` (needs `jsonschema`) |
+| `install.sh`, `smoke.sh` | installer for a Claude Code config dir (skills, advisors, optional `--hook` entries, herdr settings from the example; idempotent, `--dry-run`) and a smoke test of it on a clean throwaway dir (13 checks, no model calls) |
+| `tools/merge_hooks.py` | idempotent merge of hook entries (`--hook '{"event":...,"command":...}'`) into `settings.json`; backup first, foreign entries untouched |
+| `risk_tier.py`, `projects/example.risk.json` | risk tier of an MR (T0 docs/tests/comments, T1 ordinary code, T2 regulated areas) from changed paths and diff lines; the engine is generic, the patterns are data (`projects/<name>.risk.json`, the shipped one is a made-up example); `--mr IID`, `--diff`, `--paths` |
+| `po_check.py` | tells whether a GitLab note was written by a product owner: compares the note author's API username with `po_usernames` in the project config (read-only, text in the comment is never evidence) |
+| `metrics/levelup.py` | weekly snapshot of process metrics (rules enforced mechanically, review-eval recall, red main after merge, hook warnings, instruction size), each with source and timestamp or "brak danych"; the GitLab user for per-user metrics is `levelup_user` in the project config or `LEVELUP_USER` |
+| `newsroom/build.py`, `newsroom/template.html` | one self-contained HTML page: what waits for the owner (needs list), open MRs, crew lanes, `show.sh` jobs, hook warnings, eval results, weekly metrics; every number from a source, missing sources show "brak danych" |
+| `loop/precheck.py`, `loop/ledger.py`, `loop/README.md`, `loop/loop.md.example`, `ref/loop.md` | optional autonomous loop (built, off by default): a no-LLM precheck decides whether a tick is worth starting (exit 0 wake, 10 idle, 20 stop; STOP file, daily and no-progress caps), an intent-before-effect ledger prevents duplicate outward actions after a crash |
+| `tests/` | pytest suite with synthetic fixtures (no network); includes `test_rules_lint.py`, `test_review_runner.py`, `test_review_cases.py` (needs `jsonschema`), `test_risk_tier.py`, `test_po_check.py`, `test_levelup.py`, `test_newsroom.py`, `test_loop_precheck.py`, `test_loop_ledger.py`, `test_merge_hooks.py` |
 
 ## Requirements
 
@@ -39,9 +46,13 @@ release), Klaus (tests, coverage, mutation), Krystian (security) and Kinga
 ## Install
 
 ```sh
-cp -r skills/klaudia ~/.claude/skills/klaudia
-cp -r agents/. ~/.claude/agents/             # optional advisors, PROTOCOL.md and hooks/
+zsh skills/klaudia/install.sh --dry-run      # show what would happen
+zsh skills/klaudia/install.sh                # skills, advisors, herdr settings example; rerun is a no-op
+zsh skills/klaudia/smoke.sh                  # optional: prove it on a clean throwaway dir
 ```
+
+Or by hand: `cp -r skills/klaudia ~/.claude/skills/klaudia` and
+`cp -r agents/. ~/.claude/agents/` (advisors, `PROTOCOL.md` and `hooks/`).
 
 ## Configuration
 
@@ -58,6 +69,8 @@ copied from `projects/example.json`:
 | `test_job_patterns` | substrings that mark a CI job as a test job |
 | `extra_issue_projects` | other GitLab projects whose issues count too (e.g. a legacy repo) |
 | `bot_users` | accounts whose notes do not count as review |
+| `po_usernames` | GitLab usernames of the product owners (`po_check.py`); empty = nobody can be identified as PO |
+| `levelup_user` | optional: the user the per-user metrics of `metrics/levelup.py` are about |
 | `context` | free-text facts shown to Klaudia |
 
 Put project facts (gates, access quirks, what she may do without asking) in

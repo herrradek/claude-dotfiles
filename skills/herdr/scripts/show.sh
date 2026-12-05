@@ -6,17 +6,36 @@ set -u
 
 usage() {
   cat <<'EOF'
-show.sh <name> <cwd> <command...>     run <command> in a new pane labelled <name>
+show.sh [--close-on-exit] <name> <cwd> <command...>
+                                      run <command> in a new pane labelled <name>
 show.sh help                          this text
 
 The pane opens in the "crew" tab of the workspace this coordinator runs in (created if
 missing), split from the largest pane. The command runs through zsh -lc, its output is
 mirrored to ${SHOW_LOG_DIR:-~/.cache/herdr-show}/<name>.log, and the last line written is
-"[show] exit=<code> <time>", so `tail -1 <log>` tells whether it finished.
+"[show] exit=<code> <time>", so `tail -1 <log>` tells whether it finished. The pane's terminal id is kept in <log>.term so that
+`crew.sh tidy` can close the pane once the log ends with "[show] exit=".
+--close-on-exit: the pane closes itself right after the "[show] exit=" line is written (the log stays),
+but only when the command exited 0 AND its last 5 output lines hold none of API-ERROR, NO-REPORT,
+FILTERED, LIMIT, KILLED, ABORTED, TIMEOUT. Otherwise the pane stays open (it is the alarm)
+and the log gets a final "[show] kept open: <reason>" line (crew.sh tidy leaves such a pane alone).
+Use it for waits whose output is only a log line. Without the flag the pane always stays open.
 Example:
   show.sh eval-run ~/src/klaudia python3 -u evals/review/run.py run --case all --reviewer opencode --trials 3
 EOF
 }
+# internal: called by the pane's runner after the exit line; closes the pane or logs why it stays open
+if [[ "${1:-}" == __finish ]]; then
+  rc=$2; log=$3; pane=$4; reason=""
+  kw=$(grep -v '^\[show\] exit=' "$log" | tail -n 5 | grep -owE 'API-ERROR|NO-REPORT|FILTERED|LIMIT|KILLED|ABORTED|TIMEOUT' | head -1)
+  (( rc )) && reason="exit=$rc"
+  [[ -n "$kw" ]] && reason="${reason:+$reason, }$kw in the last output"
+  if [[ -n "$reason" ]]; then print "[show] kept open: $reason" | tee -a "$log"
+  else herdr pane close "$pane" >/dev/null 2>&1; fi
+  exit 0
+fi
+close_on_exit=0
+[[ "${1:-}" == --close-on-exit ]] && { close_on_exit=1; shift; }
 [[ "${1:-help}" == (help|-h|--help) || $# -lt 3 ]] && { usage; [[ $# -ge 3 ]]; exit $?; }
 name=$1; cwd=${~2}; shift 2
 [[ "$name" =~ '^[a-z][a-z0-9_-]{0,31}$' ]] || { print -u2 "show: bad name '$name'"; exit 2; }
@@ -47,8 +66,11 @@ else
   pane=$(herdr pane list | jq -r --arg t "$term" '.result.panes[] | select(.terminal_id==$t) | .pane_id')
 fi
 herdr pane rename "$pane" "$name" >/dev/null 2>&1
+print -r -- "$term" > "$log.term"
 
-runner="{ $cmd ; } 2>&1 | tee ${(q)log}; print \"[show] exit=\${pipestatus[1]} \$(date +%H:%M)\" | tee -a ${(q)log}"
+closer=""
+(( close_on_exit )) && closer="; zsh ${(q)${0:A}} __finish \$rc ${(q)log} ${(q)pane}"
+runner="{ $cmd ; } 2>&1 | tee ${(q)log}; rc=\${pipestatus[1]}; print \"[show] exit=\$rc \$(date +%H:%M)\" | tee -a ${(q)log}$closer"
 : > "$log"
 herdr pane run "$pane" "cd ${(q)cwd} && $runner" >/dev/null || { print -u2 "show: run failed"; exit 1; }
 print "show: $name running in pane $pane (crew tab), log $log"

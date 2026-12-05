@@ -17,10 +17,10 @@ risky changes. All agents sit in one "crew" tab, one split pane each.
 | `templates/LOOP.md` | loop contract for multi-step work driven by the coordinator |
 | `templates/EVAL.md` | how to measure a change to these instructions before relying on it |
 | `templates/oc-permission-probe.md` | 79-item probe for the OpenCode permission config (implementer, `--review` reviewer, OpenCode-native tools) |
-| `scripts/crew.sh` | `CREW` helper: status, spawn (OpenCode / Claude Code / Sonnet / Codex), send, wait, tail, ctx, approve, clear, retire, dock, usage |
+| `scripts/crew.sh` | `CREW` helper: status, spawn (OpenCode / Claude Code / Sonnet / Codex), send, wait, tail, ctx, approve, clear, retire, dock, tidy, usage; `wait` exit codes 3-8 per failure state, `spawn --agent NAME` runs a Claude Code subagent |
 | `scripts/crew-config.zsh` | loader of the owner settings file (`crew.env`): literal `KEY=value` lines, known keys only |
 | `scripts/crew_oc_config.py` | builds one agent's OpenCode config from `opencode/crew.json`: fills placeholders, adds the agent's own `.work/<name>/`, the docker rule for its worktree, the `--review` overlay |
-| `scripts/show.sh` | runs a long command in a visible, named pane of the `crew` tab and mirrors its output to a log |
+| `scripts/show.sh` | runs a long command in a visible, named pane of the `crew` tab and mirrors its output to a log; `--close-on-exit` closes the pane after a clean run |
 | `scripts/crew-args.sh` | smaller Claude Code-only variant that passes extra launcher args (`CREW_CLAUDE_ARGS`) |
 | `scripts/codex_usage.py` | Codex usage limit, reset and per-agent token ledger |
 | `tests/test_crew_failure_paths.zsh` | stubs herdr/opencode/codex and checks the failure paths: killed turns (`done 99 KILLED`), missing or stale report (`NO-REPORT`, exit 3) |

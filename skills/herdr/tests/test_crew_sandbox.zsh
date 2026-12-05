@@ -52,7 +52,7 @@ case "$1 $2" in
   "pane list") print -n '{"result":{"panes":['; s=""
                while read -r p t; do print -n "$s{\"pane_id\":\"$p\",\"terminal_id\":\"$t\"}"; s=,; done < $STUB/panes
                print ']}}' ;;
-  "pane run")  zsh -c "exec $4" </dev/null >>$STUB/pane.log 2>&1 & ;;
+  "pane run")  zsh -c "$4" </dev/null >>$STUB/pane.log 2>&1 & ;;
   "agent get") exit 1 ;;
   *) exit 0 ;;
 esac
@@ -144,6 +144,31 @@ zsh "$CREW" spawn --cx tcx "$T/plain" >/dev/null 2>&1
 check "[cx] turn ran" turn tcx "$T/env-cx"
 check "[cx] no tracker credential in the agent env" no_secrets "$T/env-cx"
 check "[cx] ordinary env kept" grep -q '^KEEP_ME=visible' "$T/env-cx"
+
+# ---- --agent NAME (advisors as visible Claude Code panes): the flag reaches the claude command line
+mkdir -p "$HOME/.claude/agents"; print -- "---" > "$HOME/.claude/agents/advisor.md"
+printf '#!/bin/zsh\nprint -r -- "$*" > $STUB/cs-args\nsleep 30\n' > "$T/bin/csstub"; chmod +x "$T/bin/csstub"
+spawn_args() {  # spawn_args <spawn options...>: run spawn until the launcher is invoked, print its argv
+  rm -f "$STUB/cs-args"
+  zsh "$CREW" spawn "$@" >/dev/null 2>&1 &
+  local pid=$! i; for i in {1..20}; do [[ -s "$STUB/cs-args" ]] && break; sleep 0.5; done
+  kill $pid 2>/dev/null; pkill -f "$T/bin/csstub" 2>/dev/null; cat "$STUB/cs-args" 2>/dev/null
+}
+export CREW_CS_CMD="csstub --model sonnet"
+NOSUB="Agent,Task,Workflow,SendMessage,ListAgents"
+args=$(spawn_args --cs --agent advisor tk "$T/plain")
+check "[agent] --cs --agent reaches the claude command line" test "$args" = "--model sonnet --agent advisor --disallowedTools $NOSUB"
+args=$(spawn_args --cs tnoagent "$T/plain")
+check "[agent] without --agent the command line is unchanged" test "$args" = "--model sonnet --disallowedTools $NOSUB"
+refused() {  # refused <text> <spawn options...>: spawn fails with <text> and never reaches the launcher
+  local want="$1" out; shift; rm -f "$STUB/cs-args"
+  out=$(zsh "$CREW" spawn "$@" 2>&1) && return 1
+  [[ "$out" == *"$want"* && ! -e "$STUB/cs-args" ]]
+}
+check "[agent] unknown agent file is refused" refused "no such agent" --cs --agent ghost tg "$T/plain"
+check "[agent] bad agent name is refused" refused "must match" --cs --agent 'Bad;x' tb "$T/plain"
+check "[agent] --agent with OpenCode is refused" refused "Claude Code option" --oc --agent advisor to "$T/plain"
+check "help documents --agent" zsh -c "zsh '$CREW' help | grep -q -- '--agent NAME'"
 
 print -- "---- $pass passed, $fail failed"
 (( fail == 0 ))

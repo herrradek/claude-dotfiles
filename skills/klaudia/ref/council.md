@@ -30,7 +30,7 @@ Klaudia zwołuje naradę tylko gdy:
 ## Dobór doradców (według dotkniętych obszarów)
 
 - auth, sekrety, wejście użytkownika, uprawnienia: Krystian
-- reguły regulacyjne i terminy wynikające z przepisów, dane historyczne: Kinga
+- reguły domenowe i terminy zgodności (compliance): Kinga
 - testy i zgodność ze spec: Klaus
 - struktura, release, CI: Klaudiusz
 - MR czysto dokumentacyjny albo danych: jeden doradca
@@ -87,3 +87,13 @@ z nich, z pominięciem całego statusu dookoła.
 
 Tylko punkty z poprzedniej notatki plus diff od poprzedniego SHA.
 Mutanty tylko na zmienionych funkcjach.
+
+## Fakt albo inferencja
+
+Doradca oznacza każde twierdzenie w werdykcie jako **Fakt** (z dowodem:
+`plik:linia`, commit albo zacytowany komentarz człowieka) lub
+**Inferencja** (jego interpretacja, choćby trafna). Nieoznaczone
+twierdzenie Klaudia traktuje jak inferencję. Na samej inferencji nie
+rozstrzyga nigdy: sprawdza ją sama albo kieruje pytanie do PO.
+Inaczej obieg potwierdza własne błędy (patrz test rozstrzygalności
+w `ref/tracker.md`).

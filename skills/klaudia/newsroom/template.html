@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Newsroom Klaudii</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1b1f24;--mut:#5b6572;--line:#dde1e6;--red:#c62828;--amber:#b26a00;--green:#2e7d32;--accent:#0b5cad}
+@media(prefers-color-scheme:dark){:root{--bg:#14171a;--card:#1d2126;--fg:#e6e9ec;--mut:#9aa4af;--line:#2f353c;--red:#ef5350;--amber:#ffb74d;--green:#66bb6a;--accent:#64b5f6}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:980px;margin:0 auto;padding:12px}
+#beacon{display:flex;align-items:center;gap:12px;padding:16px;border-radius:12px;color:#fff;font-weight:600;font-size:1.15rem}
+#beacon.red{background:var(--red)}#beacon.amber{background:var(--amber)}#beacon.green{background:var(--green)}
+#beacon i{width:18px;height:18px;border-radius:50%;background:#fff;opacity:.9;flex:none}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-top:12px;padding:12px 14px}
+h2{margin:0 0 8px;font-size:1.05rem}
+.mut{color:var(--mut);font-size:.85rem}.na{color:var(--mut);font-style:italic}
+ul{margin:0;padding:0;list-style:none}li{padding:6px 0;border-top:1px solid var(--line)}li:first-child{border-top:0}
+.tag{display:inline-block;padding:0 8px;border-radius:99px;font-size:.78rem;font-weight:600;border:1px solid currentColor;margin-right:6px}
+.now{color:var(--red)}.later{color:var(--amber)}.ok{color:var(--green)}.bad{color:var(--red)}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{text-align:left;padding:6px 8px;border-top:1px solid var(--line);white-space:nowrap}
+td.t{white-space:normal;min-width:14em}th{color:var(--mut);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.k{border:1px solid var(--line);border-radius:8px;padding:8px}.k b{display:block;font-size:1.3rem}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+<div id="beacon" role="status"><i></i><span id="beacon-text"></span></div>
+<section><h2>Czeka na Ciebie</h2><ul id="needs"></ul></section>
+<section><h2>Tydzień w liczbach</h2><div id="metrics" class="grid"></div></section>
+<section><h2>Załoga herdr</h2><ul id="crew"></ul><h2 style="margin-top:12px">Zadania show.sh</h2><ul id="jobs"></ul></section>
+<section><h2>Otwarte MR-y</h2><div class="wrap"><table id="mrs"></table></div></section>
+<section><h2>Hooki: WOULD BLOCK w ostatnich 7 dniach</h2><ul id="hooks"></ul></section>
+<section><h2>Eval recenzentów</h2><div class="wrap"><table id="eval"></table></div></section>
+<section><h2>Poziomy (cele)</h2><div id="lv-weeks" class="mut"></div><div class="wrap"><table id="levelup"></table></div></section>
+<section><h2>Migawka</h2><div id="snap" class="mut"></div></section>
+</main>
+<script type="application/json" id="state">__STATE__</script>
+<script>
+"use strict";
+var S = JSON.parse(document.getElementById("state").textContent);
+var NA = "brak danych";
+function $(id){return document.getElementById(id);}
+function el(tag, text, cls){var e=document.createElement(tag); if(text!==undefined&&text!==null) e.textContent=String(text); if(cls) e.className=cls; return e;}
+function val(v){return v===null||v===undefined||v===""?NA:v;}
+function na(parent){parent.appendChild(el("span",NA,"na"));}
+function ageText(s){
+  if(s===null||s===undefined) return NA;
+  if(s<90) return s+" s temu"; if(s<5400) return Math.round(s/60)+" min temu";
+  if(s<129600) return Math.round(s/3600)+" h temu"; return Math.round(s/86400)+" d temu";
+}
+function pct(v){return v===null||v===undefined?NA:Math.round(v*100)+"%";}
+function listOrNa(id, items, build, emptyText){
+  var ul=$(id); if(items===null||items===undefined){var li=el("li"); na(li); ul.appendChild(li); return;}
+  if(!items.length){ul.appendChild(el("li",emptyText,"mut")); return;}
+  items.forEach(function(x){ul.appendChild(build(x));});
+}
+function row(table, cells, head){
+  var tr=el("tr"); cells.forEach(function(c){
+    var cell=el(head?"th":"td"); if(c&&c.cls) cell.className=c.cls;
+    var t=(c&&typeof c==="object")?c.text:c; if(t===NA) cell.className="na"; cell.textContent=t; tr.appendChild(cell);
+  }); table.appendChild(tr);
+}
+var labels={red:"Coś czeka na Ciebie teraz",amber:"Są tylko sprawy na później",green:"Nic na Ciebie nie czeka"};
+$("beacon").className=S.beacon; $("beacon-text").textContent=labels[S.beacon]||NA;
+
+listOrNa("needs", S.needs, function(n){
+  var li=el("li"); li.appendChild(el("span",n.level==="now"?"teraz":"później","tag "+(n.level==="now"?"now":"later")));
+  li.appendChild(el("span","#"+n.id+" "+n.text));
+  if(n.ref){li.appendChild(document.createTextNode(" "));
+    if(/^https?:\/\//.test(n.ref)){var a=el("a",n.ref); a.href=n.ref; a.rel="noopener noreferrer"; li.appendChild(a);}
+    else li.appendChild(el("span",n.ref,"mut"));}
+  return li;}, "Pusto.");
+
+var m=S.metrics, mt=$("metrics");
+if(m===null){na(mt);}else{
+  var main=m.main_pipelines?Object.keys(m.main_pipelines).sort().map(function(k){return k+": "+m.main_pipelines[k];}).join(", "):null;
+  var q=m.queue?Object.keys(m.queue).sort().map(function(k){return k+": "+m.queue[k];}).join(", "):null;
+  [["Otwarte MR-y",m.open_mrs],["Scalone ("+val(m.window_days)+" d)",m.merged],["Merge'e 7 d",m.merges_7d],
+   ["Czerwone na main",m.red_main],["MR z konfliktem lub czerwone",m.conflict_or_red],["Otwarte issue",m.issues_open],
+   ["Pipeline'y main",main],["Kolejka review",q]].forEach(function(p){
+    var k=el("div",null,"k"); k.appendChild(el("span",p[0],"mut")); k.appendChild(el("b",val(p[1]))); mt.appendChild(k);});
+}
+listOrNa("crew", S.crew, function(c){
+  var li=el("li"); li.appendChild(el("b",c.name)); li.appendChild(el("span"," "+c.state+" · "+c.kind+" · ctx "+c.ctx,"mut"));
+  if(c.title) li.appendChild(el("div",c.title,"mut")); return li;}, "Brak nazwanych agentów.");
+listOrNa("jobs", S.jobs, function(j){
+  var li=el("li"); li.appendChild(el("span",j.state,"tag "+(j.state==="ok"?"ok":j.state==="w toku"?"later":"bad")));
+  li.appendChild(el("b",j.name)); li.appendChild(el("span"," "+ageText(j.age_s),"mut")); return li;}, "Brak zadań.");
+
+var mr=$("mrs");
+if(S.mrs===null){row(mr,[NA],true);}else{
+  row(mr,["iid","tytuł","autor","reviewer","pipeline","wiek"],true);
+  S.mrs.forEach(function(x){
+    var bad=x.pipeline==="failed"||x.merge_status==="conflict"||x.merge_status==="cannot_be_merged";
+    row(mr,["!"+x.iid,{text:val(x.title),cls:"t"},val(x.author),(x.reviewers||[]).join(", ")||NA,
+      {text:val(x.pipeline)+(x.merge_status==="conflict"?" · konflikt":""),cls:bad?"bad":x.pipeline==="success"?"ok":""},
+      x.age_days===null||x.age_days===undefined?NA:String(x.age_days).replace(".",",")+" d"]);});
+  if(!S.mrs.length) mr.appendChild(el("caption","Brak otwartych MR-ów.","mut"));
+}
+listOrNa("hooks", S.hooks===null?null:Object.keys(S.hooks).map(function(k){return [k,S.hooks[k]];}), function(p){
+  var li=el("li"); li.appendChild(el("b",p[0])); li.appendChild(el("span"," × "+p[1])); return li;}, "Zero ostrzeżeń WOULD BLOCK.");
+var ev=$("eval");
+if(S.eval===null){row(ev,[NA],true);}else{
+  row(ev,["recenzent","partia","recall","pass^k","próby"],true);
+  S.eval.forEach(function(e){row(ev,[e.reviewer,val(e.batch),pct(e.recall),pct(e.pass_k),
+    e.complete?"n="+e.n:"brak danych (niepełna partia: "+e.done+"/"+e.n+" prób)"]);});
+}
+var lv=$("levelup");
+if(S.levelup===null){row(lv,[NA],true);}else{
+  $("lv-weeks").textContent="Ten tydzień: "+S.levelup.weeks[0]+(S.levelup.weeks[1]?", poprzedni: "+S.levelup.weeks[1]:", brak poprzedniego tygodnia")+(S.levelup_created?" (snapshot tygodnia utworzony teraz)":"");
+  row(lv,["metryka","ten tydzień","poprzedni","","cel L1","cel L2","cel L3"],true);
+  S.levelup.rows.forEach(function(r){
+    var t=r.targets||{}, tr=el("tr"), reason=r.this&&r.this.reason;
+    function add(text,cls,title){var c=el("td",text,cls); if(title) c.title=title; tr.appendChild(c);}
+    add(val(r.label),"t",r.this&&r.this.source?"źródło: "+r.this.source+", "+val(r.this.at):null);
+    add(val(r.this&&r.this.display)+(reason?" ("+reason+")":""),r.this&&r.this.value===null?"na":"");
+    add(r.prev?val(r.prev.display):NA,r.prev&&r.prev.value!==null?"":"na");
+    add(r.arrow||"",r.trend==="better"?"ok":r.trend==="worse"?"bad":"");
+    ["L1","L2","L3"].forEach(function(k){add(t[k]===undefined?"":t[k],"");});
+    lv.appendChild(tr);});
+}
+var snap=$("snap");
+snap.appendChild(el("div","Migawka: "+new Date(S.snapshot).toLocaleString("pl-PL")+" (zegar systemowy)"));
+Object.keys(S.sources).forEach(function(k){snap.appendChild(el("div",k+": "+ageText(S.sources[k].age_s)));});
+</script>
+</body>
+</html>

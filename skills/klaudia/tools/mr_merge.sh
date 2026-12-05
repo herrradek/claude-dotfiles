@@ -64,9 +64,11 @@ STATE=$(gl -X PUT "$P/merge_requests/$IID/merge" -f sha="$SHA" | jget '.get("sta
 
 git -C "$REPO" -c credential.helper= -c credential.helper='!glab auth git-credential' \
   fetch -q --prune origin || fail "fetch after merge (merge itself is done)"
-CUR=$(git -C "$REPO" branch --show-current)
-if [[ "$CUR" == main ]]; then
-  git -C "$REPO" merge --ff-only -q origin/main || fail "fast-forward main (merge itself is done)"
+# Where is main checked out? If in any worktree (this one or another), fast-forward it there;
+# git refuses to fetch into a branch that is checked out somewhere.
+MAINWT=$(git -C "$REPO" worktree list --porcelain | awk '/^worktree /{w=substr($0,10)} /^branch refs\/heads\/main$/{print w; exit}')
+if [[ -n "$MAINWT" ]]; then
+  git -C "$MAINWT" merge --ff-only -q origin/main || fail "fast-forward main in $MAINWT (merge itself is done)"
 else
   git -C "$REPO" fetch -q origin main:main || fail "update main ref (merge itself is done)"
 fi
